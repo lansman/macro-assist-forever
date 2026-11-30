@@ -71,6 +71,16 @@ function Characters.CaptureCurrent(db)
 		db.characters[old] = nil
 	end
 	Characters.Capture(db, name, realm, general, character, id)
+	local record = db.characters[id]
+	if UnitClass then
+		record.className, record.class = UnitClass("player")
+	end
+	if UnitLevel then
+		local level = UnitLevel("player")
+		if type(level) == "number" and level > 0 then
+			record.level = level
+		end
+	end
 	return id
 end
 

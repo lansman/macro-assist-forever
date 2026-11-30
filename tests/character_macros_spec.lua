@@ -55,7 +55,17 @@ _G.C_Macro = {
 		return index == 121 and 134400 or 1
 	end,
 }
+_G.UnitClass = function()
+	return "Hunter", "HUNTER"
+end
+_G.UnitLevel = function()
+	return 27
+end
 local current = C.CaptureCurrent(db)
+assert(db.characters[current].class == "HUNTER", "capture keeps the class token")
+assert(db.characters[current].className == "Hunter", "capture keeps a localized class fallback")
+assert(db.characters[current].level == 27, "capture keeps the player level")
+
 assert(current == "Barry-Azeroth", "a named realm's key changed")
 assert(#db.characters[current].general == 1, "capture keeps account macros")
 assert(#db.characters[current].character == 1, "capture reads the separate character slot range")

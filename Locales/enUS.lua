@@ -6,6 +6,9 @@ ns.L = {
 	["Characters"] = true,
 	["Copy from another character"] = true,
 	["No other character macros available"] = true,
+	["%s • Lv. %d"] = true,
+	["Class and level unknown"] = true,
+	["No macros saved for this character"] = true,
 	["Choose a macro to copy."] = true,
 	["Choose Keep both or Replace."] = true,
 	["Keep both"] = true,
@@ -377,6 +380,14 @@ ns.L = {
 	["Stop attacking"] = true,
 	["Stop casting"] = true,
 }
+
+if GetLocale and GetLocale() == "ruRU" then
+	ns.L["%s • Lv. %d"] = "%s • Ур. %d"
+	ns.L["Class and level unknown"] = "Класс и уровень неизвестны"
+	ns.L["No macros saved for this character"] = "У персонажа нет сохранённых макросов"
+	ns.L["Character macro"] = "Макрос персонажа"
+	ns.L["General macro"] = "Общий макрос"
+end
 
 -- `true` marks a phrase that reads as its own English key.
 for key, value in pairs(ns.L) do

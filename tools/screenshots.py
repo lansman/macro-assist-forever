@@ -197,6 +197,11 @@ PICKER_SCROLL_GAP = number("SCROLL_GAP", PICKER)
 PICKER_SCROLL_WIDTH = number("SCROLL_WIDTH", PICKER)
 
 X, Y = 24, 24
+COPY = {
+    key: int(value)
+    for key, value in re.findall(r"(\w+) = (\d+),", re.search(r"local COPY = \{(.*?)\n\}", SOURCE, re.S)[1])
+}
+
 MARGIN = 24
 MONO = wowmock.Font(str(FONT_FILE), FONT_SIZE, wowmock.WHITE, None)
 MUTED = (0.55, 0.55, 0.55)
@@ -1206,9 +1211,11 @@ def draw_picker(canvas, icon=PICKER_ICON):
     )
 
 
-def window(ui, *, body, current_line, caret_column, data, completion=None, picker=False, picker_icon=None):
+def window(
+    ui, *, body, current_line, caret_column, data, completion=None, picker=False, picker_icon=None, canvas_height=None
+):
     rail_width, _ = side_tab_extent(ui)
-    canvas = ui.canvas(WINDOW_WIDTH + 2 * X + rail_width, WINDOW_HEIGHT + 2 * Y)
+    canvas = ui.canvas(WINDOW_WIDTH + 2 * X + rail_width, canvas_height or WINDOW_HEIGHT + 2 * Y)
     background(canvas, X, Y, WINDOW_WIDTH, WINDOW_HEIGHT)
     # The search box sits beside the portrait; the list runs from below it down to the footer.
     wowmock.search_box(
@@ -1617,65 +1624,77 @@ def history_layout():
     }
 
 
-def draw_characters(canvas):
-    """Characters copy panel: the opaque native ButtonFrame, the source list, and the scrolling diff inset."""
-    x, y, w, h = X + 70, Y + 70, 440, 360
-    background(canvas, x, y, w, h)
-    canvas.text(
-        x + 14,
-        y + 62,
-        "Choose Keep both or Replace.",
-        FONTS["GameFontHighlightSmall"],
-        WHITE,
-        width=412,
-    )
-    labels = ("Other - Forever • general • Heal", "Other - Forever • character • Heal")
-    for row, label in enumerate(labels):
-        button(canvas, x + 14, y + 100 + row * 30, 390, label, h=26)
-    wowmock.minimal_scrollbar(canvas, x + 410, y + 100, 54, visible=0.35)
-    inset(canvas, x + 10, y + 170, 420, 142)
-    diff = (
-        ("Heal", MONO, (1, 0.82, 0.2)),
-        ("- /cast Heal", MONO, (1, 0.25, 0.25)),
-        ("+ /cast Flash Heal", MONO, (0.2, 1, 0.6)),
-    )
-    for row, (text, font, colour) in enumerate(diff):
-        canvas.text(x + 16, y + 174 + row * 19, text, font, colour, width=386)
-    wowmock.minimal_scrollbar(canvas, x + 408, y + 173, 136, visible=0.35)
-    button(canvas, x + 14, y + h - 40, 180, "Keep both", h=26)
-    button(canvas, x + 246, y + h - 40, 180, "Replace", h=26)
-    # ButtonFrameTemplate's own top levels, drawn over the contents as the client does: portrait, metal NineSlice,
-    # title and close button. No hand-drawn panel edge or literal close glyph.
-    wowmock.portrait_frame_art(canvas, x, y, w, h, IDENTITY_ICON, "Copy from another character")
-    return x, y, w, h
-
-
 def characters_layout():
-    x, y, w, h = X + 70, Y + 70, 440, 360
+    x, y, w, h = X + 70, Y + 70, COPY["width"], COPY["height"]
+    cards_x = x + 14 + COPY["arrowWidth"] + COPY["cardGap"]
+    cards_y = y + COPY["cardsTop"]
+    card_w = (w - 28 - 2 * (COPY["arrowWidth"] + COPY["cardGap"]) - 2 * COPY["cardGap"]) // 3
+    source_h = COPY["sourceRows"] * COPY["sourceRowHeight"]
+    diff_top = COPY["sourceTop"] + source_h + COPY["sectionGap"]
+    button_y = y + h - COPY["buttonBottom"] - COPY["buttonHeight"]
     return {
         "frame": {"x": x, "y": y, "w": w, "h": h},
         "widgets": [
             {
-                "name": "characters-status",
-                "role": "label",
-                "x": x + 14,
-                "y": y + 62,
-                "w": 412,
-                "h": 28,
-            },
-            {"name": "characters-sources", "role": "list", "x": x + 14, "y": y + 100, "w": 390, "h": 60},
-            {
-                "name": "characters-diff",
-                "role": "list",
-                "x": x + 10,
-                "y": y + 170,
-                "w": 420,
-                "h": 142,
-            },
-            {"name": "characters-keep", "role": "button", "x": x + 14, "y": y + h - 40, "w": 180, "h": 26},
-            {"name": "characters-replace", "role": "button", "x": x + 246, "y": y + h - 40, "w": 180, "h": 26},
+                "name": f"character-card-{i + 1}", "role": "button",
+                "x": cards_x + i * (card_w + COPY["cardGap"]), "y": cards_y,
+                "w": card_w, "h": COPY["cardHeight"],
+            }
+            for i in range(COPY["cardsPerPage"])
+        ] + [
+            {"name": "characters-status", "role": "label", "x": x + 14, "y": y + COPY["statusTop"],
+             "w": w - 28, "h": COPY["statusHeight"]},
+            {"name": "characters-sources", "role": "list", "x": x + 14, "y": y + COPY["sourceTop"],
+             "w": w - 14 - COPY["scrollRight"], "h": source_h},
+            {"name": "characters-diff", "role": "list", "x": x + COPY["inset"], "y": y + diff_top,
+             "w": w - 2 * COPY["inset"], "h": h - diff_top - COPY["diffBottom"]},
+            {"name": "characters-keep", "role": "button", "x": x + 14, "y": button_y,
+             "w": COPY["buttonWidth"], "h": COPY["buttonHeight"]},
+            {"name": "characters-replace", "role": "button", "x": x + w - 14 - COPY["buttonWidth"],
+             "y": button_y, "w": COPY["buttonWidth"], "h": COPY["buttonHeight"]},
         ],
     }
+
+
+def draw_characters(canvas):
+    """The native copy dialog with illustrative, non-player macro data."""
+    layout = characters_layout()
+    x, y, w, h = (layout["frame"][key] for key in ("x", "y", "w", "h"))
+    cards = layout["widgets"][: COPY["cardsPerPage"]]
+    status, sources, diff, keep, replace = layout["widgets"][COPY["cardsPerPage"] :]
+    background(canvas, x, y, w, h)
+    for i, (card, (name, details, class_id)) in enumerate(zip(cards, (
+        ("Mira - Forever", "Priest • Lv. 46", "priest"),
+        ("Lina - Forever", "Mage • Lv. 31", "mage"),
+        ("Torin - Forever", "Hunter • Lv. 25", "hunter"),
+    ), strict=True)):
+        cx, cy = card["x"], card["y"]
+        button(canvas, cx, cy, card["w"], "", h=card["h"], state="hover" if i == 0 else "normal")
+        canvas.draw(canvas.ui.atlas(f"classicon-{class_id}"), cx + 9, cy + 11, 27, 27)
+        canvas.text(cx + 42, cy + 10, name, FONTS["GameFontNormalSmall"], GOLD, width=card["w"] - 50)
+        canvas.text(cx + 42, cy + 28, details, FONTS["GameFontHighlightSmall"], WHITE, width=card["w"] - 50)
+    arrow_y = y + COPY["cardsTop"] + (COPY["cardHeight"] - 26) // 2
+    button(canvas, x + 14, arrow_y, COPY["arrowWidth"], "<", h=26, state="disabled")
+    button(canvas, x + w - 14 - COPY["arrowWidth"], arrow_y, COPY["arrowWidth"], ">", h=26)
+    canvas.text(status["x"], status["y"], "Choose Keep both or Replace.",
+                FONTS["GameFontHighlightSmall"], WHITE, width=status["w"])
+    for row, name in enumerate(("Heal", "Shield", "Dispel", "Clear Focus", "Focus Target", "Mount", "Assist")):
+        scope = "Character macro" if row == 1 else "General macro"
+        button(canvas, sources["x"], sources["y"] + row * COPY["sourceRowHeight"], sources["w"],
+               f"{name} • {scope}", h=26)
+    wowmock.minimal_scrollbar(canvas, sources["x"] + sources["w"] + 6, sources["y"], sources["h"], visible=0.65)
+    inset(canvas, diff["x"], diff["y"], diff["w"], diff["h"])
+    lines = (
+        ("Heal", MONO, (1, 0.82, 0.2)),
+        ("- /cast Heal", MONO, (1, 0.25, 0.25)),
+        ("+ /cast Flash Heal", MONO, (0.2, 1, 0.6)),
+    )
+    for row, (text, font, colour) in enumerate(lines):
+        canvas.text(diff["x"] + 6, diff["y"] + 4 + row * 19, text, font, colour, width=diff["w"] - 34)
+    wowmock.minimal_scrollbar(canvas, diff["x"] + diff["w"] - 22, diff["y"] + 3, diff["h"] - 6, visible=0.35)
+    button(canvas, keep["x"], keep["y"], keep["w"], "Keep both", h=keep["h"])
+    button(canvas, replace["x"], replace["y"], replace["w"], "Replace", h=replace["h"])
+    wowmock.portrait_frame_art(canvas, x, y, w, h, IDENTITY_ICON, "Copy from another character")
 
 
 # The Import box's sample text: a short macro already pasted and checked, so the scene shows the ready line and count.
@@ -2276,6 +2295,7 @@ def main():
         current_line=CURRENT_LINE,
         caret_column=len(MACROS[SELECTED][2].split("\n")[CURRENT_LINE]),
         data=window_data,
+        canvas_height=max(WINDOW_HEIGHT, 70 + COPY["height"]) + 2 * Y,
     )
     draw_characters(characters_canvas)
     wowmock.scene(ui, [(characters_canvas, 0, 0)]).save(output / "characters.png")

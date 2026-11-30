@@ -75,15 +75,22 @@ local ROW_MUTED = { 0.6, 0.6, 0.6 }
 -- scrolls because a 255-character body can wrap far past the panel, and the old fixed status line hid the incoming
 -- line entirely. One table keeps these constants from pushing Create past Lua 5.1's 60-upvalue limit.
 local COPY = {
-	width = 440,
-	height = 360,
+	width = 660,
+	height = 570,
 	inset = 10,
-	statusTop = 62,
-	statusHeight = 28,
-	sourceTop = 100,
-	sourceBottom = 200,
+	cardsTop = 54,
+	cardHeight = 50,
+	cardsPerPage = 3,
+	cardGap = 8,
+	arrowWidth = 24,
+	statusTop = 114,
+	statusHeight = 22,
+	sourceTop = 142,
+	sourceRows = 7,
+	sourceRowHeight = 30,
 	scrollRight = 36,
-	diffTop = 170,
+	sectionGap = 8,
+	diffMinHeight = 104,
 	diffBottom = 48,
 	buttonWidth = 180,
 	buttonHeight = 26,
@@ -392,6 +399,126 @@ local function Place(frame)
 end
 
 ---@return table
+local function CharacterCardText(record)
+	local name = record.name .. " - " .. record.realm
+	local className = LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[record.class] or record.className
+	local details = className or L["Class and level unknown"]
+	if className and record.level then
+		details = L["%s • Lv. %d"]:format(className, record.level)
+	end
+	return name, details
+end
+
+local function BuildCharacterCards(panel, onSelect)
+	local strip = CreateFrame("Frame", nil, panel)
+	strip:SetPoint("TOPLEFT", 14, -COPY.cardsTop)
+	strip:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -14, -COPY.cardsTop)
+	strip:SetHeight(COPY.cardHeight)
+	local previous = CreateFrame("Button", nil, strip, "SharedButtonSmallTemplate")
+	local nextPage = CreateFrame("Button", nil, strip, "SharedButtonSmallTemplate")
+	previous:SetSize(COPY.arrowWidth, 26)
+	nextPage:SetSize(COPY.arrowWidth, 26)
+	previous:SetPoint("LEFT")
+	nextPage:SetPoint("RIGHT")
+	previous:SetText("<")
+	nextPage:SetText(">")
+	local cards = {}
+	local profiles, selected, first = {}, nil, 1
+	local function refreshCards()
+		local multiple = #profiles > COPY.cardsPerPage
+		previous:SetShown(multiple)
+		nextPage:SetShown(multiple)
+		previous:SetEnabled(first > 1)
+		nextPage:SetEnabled(first + COPY.cardsPerPage <= #profiles)
+		for i, card in ipairs(cards) do
+			local profile = profiles[first + i - 1]
+			card.profile = profile
+			card:SetShown(profile ~= nil)
+			if profile then
+				local record = profile.record
+				local name, details = CharacterCardText(record)
+				card.characterName:SetText(name)
+				card.characterDetails:SetText(details)
+				if record.class then
+					card.classIcon:SetAtlas(GetClassAtlas(record.class:lower()))
+				else
+					card.classIcon:SetTexture(ns.Icon)
+				end
+				if profile == selected then
+					card:LockHighlight()
+				else
+					card:UnlockHighlight()
+				end
+			end
+		end
+	end
+	for i = 1, COPY.cardsPerPage do
+		local card = CreateFrame("Button", nil, strip, "SharedButtonSmallTemplate")
+		card:SetHeight(COPY.cardHeight)
+		card.classIcon = card:CreateTexture(nil, "ARTWORK")
+		card.classIcon:SetSize(27, 27)
+		card.classIcon:SetPoint("LEFT", 9, 0)
+		card.characterName = card:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+		card.characterName:SetPoint("TOPLEFT", 42, -10)
+		card.characterName:SetPoint("TOPRIGHT", card, "TOPRIGHT", -8, -10)
+		card.characterDetails = card:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		card.characterDetails:SetPoint("TOPLEFT", 42, -28)
+		card.characterDetails:SetPoint("TOPRIGHT", card, "TOPRIGHT", -8, -28)
+		for _, text in ipairs({ card.characterName, card.characterDetails }) do
+			text:SetJustifyH("LEFT")
+			text:SetWordWrap(false)
+		end
+		card:SetScript("OnClick", function(self)
+			if self.profile and self.profile ~= selected then
+				selected = self.profile
+				refreshCards()
+				onSelect(selected)
+			end
+		end)
+		card:SetScript("OnEnter", function(self)
+			if not self.profile then
+				return
+			end
+			local name, details = CharacterCardText(self.profile.record)
+			GameTooltip:SetOwner(self, "ANCHOR_TOP")
+			GameTooltip:SetText(name)
+			GameTooltip:AddLine(details, 1, 1, 1, true)
+			GameTooltip:Show()
+		end)
+		card:SetScript("OnLeave", function()
+			GameTooltip:Hide()
+		end)
+		cards[i] = card
+	end
+	local function showPage(index)
+		first = index
+		selected = profiles[first]
+		refreshCards()
+		onSelect(selected)
+	end
+	previous:SetScript("OnClick", function()
+		showPage(first - COPY.cardsPerPage)
+	end)
+	nextPage:SetScript("OnClick", function()
+		showPage(first + COPY.cardsPerPage)
+	end)
+	strip.cards, strip.nextPage = cards, nextPage
+	function strip:SetProfiles(entries, width)
+		profiles, first, selected = entries, 1, entries[1]
+		local margin = #entries > COPY.cardsPerPage and COPY.arrowWidth + COPY.cardGap or 0
+		local cardWidth =
+			math.floor((width - 28 - 2 * margin - (COPY.cardsPerPage - 1) * COPY.cardGap) / COPY.cardsPerPage)
+		for i, card in ipairs(cards) do
+			card:ClearAllPoints()
+			card:SetPoint("TOPLEFT", strip, "TOPLEFT", margin + (i - 1) * (cardWidth + COPY.cardGap), 0)
+			card:SetWidth(cardWidth)
+		end
+		refreshCards()
+		onSelect(selected)
+	end
+	return strip
+end
+
 function Window.Create()
 	if Window.frame then
 		return Window
@@ -608,6 +735,7 @@ function Window.Create()
 	characterPanel:Hide()
 	characterPanel:SetPoint("TOPLEFT", frame, "TOPLEFT", 70, -70)
 	characterPanel:SetSize(COPY.width, COPY.height)
+	characterPanel:SetClampedToScreen(true)
 	characterPanel:SetFrameLevel(frame:GetFrameLevel() + 20)
 	characterPanel:SetFrameStrata("DIALOG")
 	characterPanel:SetToplevel(true)
@@ -652,19 +780,20 @@ function Window.Create()
 
 	local sourceScroll = CreateFrame("Frame", nil, characterPanel, "WowScrollBoxList") --[[@as MacroAssistCharacterScroll]]
 	sourceScroll:SetPoint("TOPLEFT", 14, -COPY.sourceTop)
-	sourceScroll:SetPoint("BOTTOMRIGHT", -COPY.scrollRight, COPY.sourceBottom)
+	sourceScroll:SetPoint("TOPRIGHT", characterPanel, "TOPRIGHT", -COPY.scrollRight, -COPY.sourceTop)
+	sourceScroll:SetHeight(COPY.sourceRows * COPY.sourceRowHeight)
 	local sourceBar = CreateFrame("EventFrame", nil, characterPanel, "MinimalScrollBar")
 	sourceBar:SetPoint("TOPLEFT", sourceScroll, "TOPRIGHT", 6, 0)
 	sourceBar:SetPoint("BOTTOMLEFT", sourceScroll, "BOTTOMRIGHT", 6, 0)
 	local sourceView = CreateScrollBoxListLinearView()
-	sourceView:SetElementExtent(30)
+	sourceView:SetElementExtent(COPY.sourceRowHeight)
 	local sourceProvider = CreateDataProvider() --[[@as DataProviderMixin]]
 	characterPanel.sourceScroll = sourceScroll
 
 	-- The copy's changed lines, one wrapped row each: the macro's name, then the old line in red and the incoming line
 	-- in green. The inset scrolls, so a long body is read in full instead of being cut off at a fixed line count.
 	local diffInset = CreateFrame("Frame", nil, characterPanel, "InsetFrameTemplate")
-	diffInset:SetPoint("TOPLEFT", COPY.inset, -COPY.diffTop)
+	diffInset:SetPoint("TOPLEFT", sourceScroll, "BOTTOMLEFT", COPY.inset - 14, -COPY.sectionGap)
 	diffInset:SetPoint("BOTTOMRIGHT", -COPY.inset, COPY.diffBottom)
 	local diffScroll = CreateFrame("Frame", nil, diffInset, "WowScrollBoxList") --[[@as MacroAssistCharacterScroll]]
 	diffScroll:SetPoint("TOPLEFT", COPY.diffInset, -COPY.diffInset)
@@ -752,16 +881,9 @@ function Window.Create()
 		PreviewSource(source, Window.tab == 2 and "character" or "general")
 	end
 	sourceView:SetElementInitializer("SharedButtonSmallTemplate", function(button, source)
-		button:SetSize(390, 26)
-		button:SetText(
-			source.record.name
-				.. " - "
-				.. source.record.realm
-				.. " • "
-				.. source.scope
-				.. " • "
-				.. source.macro.name
-		)
+		button:SetSize(characterPanel:GetWidth() - 14 - COPY.scrollRight, 26)
+		local scope = L[source.scope == "character" and "Character macro" or "General macro"]
+		button:SetText(source.macro.name .. " • " .. scope)
 		button:SetScript("OnClick", function()
 			SelectSource(source)
 		end)
@@ -782,24 +904,49 @@ function Window.Create()
 	characterPanel.CloseButton:SetScript("OnClick", function()
 		closeCharacters()
 	end)
-	local function refreshSources()
+	local function selectCharacter(profile)
 		selectedSource = nil
 		selectedTarget = nil
 		replaceArmed = false
 		replace:SetText(L["Replace"])
-		local current = currentCharacter or ns.CharacterMacros.CaptureCurrent(MacroAssistForeverDB)
 		sourceProvider:Flush()
-		for _, source in ipairs(ns.CharacterMacros.Macros(MacroAssistForeverDB, current)) do
+		for _, source in ipairs(profile and profile.macros or {}) do
 			sourceProvider:Insert(source)
 		end
-		local hasSources = sourceProvider:GetSize() > 0
-		status:SetText(hasSources and L["Choose a macro to copy."] or L["No other character macros available"])
+		if not profile then
+			status:SetText(L["No other character macros available"])
+		elseif #profile.macros == 0 then
+			status:SetText(L["No macros saved for this character"])
+		else
+			status:SetText(L["Choose a macro to copy."])
+		end
 		ShowDiff({})
 		setActionState()
-		sourceScroll:SetDataProvider(
-			sourceProvider --[[@as DataProviderMixin]],
-			ScrollBoxConstants.RetainScrollPosition
-		)
+		sourceScroll:SetDataProvider(sourceProvider --[[@as DataProviderMixin]])
+		sourceScroll:ScrollToBegin()
+	end
+	local cards = BuildCharacterCards(characterPanel, selectCharacter)
+	characterPanel.characterCards = cards
+	local function refreshSources()
+		local width = math.min(COPY.width, UIParent:GetWidth() - 2 * COPY.inset)
+		local height = math.min(COPY.height, UIParent:GetHeight() - 2 * COPY.inset)
+		local available = height - COPY.sourceTop - COPY.sectionGap - COPY.diffMinHeight - COPY.diffBottom
+		local rows = math.max(1, math.min(COPY.sourceRows, math.floor(available / COPY.sourceRowHeight)))
+		characterPanel:SetSize(width, height)
+		sourceScroll:SetHeight(rows * COPY.sourceRowHeight)
+		measure:SetWidth(COPY.textWidth + width - COPY.width)
+		local current = currentCharacter or ns.CharacterMacros.CaptureCurrent(MacroAssistForeverDB)
+		local profiles, byRecord = {}, {}
+		for _, record in ipairs(ns.CharacterMacros.Sources(MacroAssistForeverDB, current)) do
+			local profile = { record = record, macros = {} }
+			profiles[#profiles + 1] = profile
+			byRecord[record] = profile
+		end
+		for _, source in ipairs(ns.CharacterMacros.Macros(MacroAssistForeverDB, current)) do
+			local macros = byRecord[source.record].macros
+			macros[#macros + 1] = source
+		end
+		cards:SetProfiles(profiles, width)
 	end
 	local function copySelected(keepBoth, replaceConflicts)
 		if not selectedSource or not selectedTarget or InCombatLockdown() then

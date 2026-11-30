@@ -570,7 +570,7 @@ scenario("Characters opens through the real footer control", function(sim)
 	sim:click(window.charactersButton)
 	sim:advance(0.1)
 	check(window.charactersPanel:IsShown(), "Characters footer control did not open its panel")
-	check(window.charactersPanel:GetWidth() == 440, "Characters panel lost its bounded width")
+	check(window.charactersPanel:GetWidth() == 660, "Characters panel lost its bounded width")
 	check(window.refreshCharacterSources ~= nil, "Characters panel has no source refresh")
 	check(
 		window.charactersPanel.sourceScroll:GetDataProvider():GetSize() == 2,
@@ -708,7 +708,7 @@ scenario("the copy diff is scrollable and shows every incoming line", function(s
 	sim:advance(0.05)
 	local panel = window.charactersPanel
 	check(panel.diffScroll, "the copy panel has no scrollable diff")
-	equal(panel:GetHeight(), 360, "the copy panel lost its bounded height")
+	equal(panel.sourceScroll:GetHeight(), 210, "seven source rows fit on a regular screen")
 	local sources = copySourceRows(panel)
 	sim:click(sources[1])
 	sim:advance(0.1)
@@ -723,6 +723,62 @@ scenario("the copy diff is scrollable and shows every incoming line", function(s
 	sim:advance(0.1)
 	texts = diffText(panel)
 	check(texts[#texts] == "+ " .. long, "a 255-character incoming line is not shown in full")
+end)
+
+scenario("character cards filter macros, clear a pending Replace and page to older snapshots", function(sim)
+	world.install(sim)
+	sim:login()
+	local characters = sim.G.MacroAssistForeverDB.characters
+	for index = 1, 4 do
+		local name = "Alt " .. index
+		characters[name] = {
+			name = name,
+			realm = "Forever",
+			class = index < 4 and "HUNTER" or nil,
+			className = index < 4 and "Hunter" or nil,
+			level = index < 4 and 20 + index or nil,
+			general = { { name = "General One", body = "/say " .. index } },
+			character = {},
+		}
+	end
+	local window = open(sim)
+	sim:click(window.charactersButton)
+	sim:advance(0.1)
+	local panel = window.charactersPanel
+	local strip = panel.characterCards
+	equal(strip.cards[1].characterDetails:GetText(), "Hunter • Lv. 21", "card shows the captured class and level")
+	equal(panel.sourceScroll:GetDataProvider():GetSize(), 1, "list should show only one character's macros")
+	sim:click(copySourceRows(panel)[1])
+	sim:advance(0.05)
+	equal(diffText(panel)[3], "+ /say 1", "first character's macro preview")
+	sim:click(actionButton(panel, "Replace"))
+	sim:click(strip.cards[2])
+	sim:advance(0.05)
+	check(not actionButton(panel, "Replace"):IsEnabled(), "switching character cancels the prepared replacement")
+	equal(#diffText(panel), 0, "switching character clears the old preview")
+	sim:click(copySourceRows(panel)[1])
+	sim:advance(0.05)
+	equal(diffText(panel)[3], "+ /say 2", "second character's macro preview")
+	sim:click(strip.nextPage)
+	equal(strip.cards[1].characterName:GetText(), "Alt 4 - Forever", "character cards page past the first three")
+	equal(strip.cards[1].characterDetails:GetText(), "Class and level unknown", "legacy records still have a card")
+	sim:click(strip.cards[1])
+	sim:advance(0.05)
+	equal(panel.sourceScroll:GetDataProvider():GetSize(), 1, "an older snapshot still has a macro list")
+end)
+
+scenario("the copy panel fits a smaller viewport without hiding the diff", function(sim)
+	world.install(sim)
+	sim:login()
+	sim.G.UIParent:SetSize(630, 460)
+	local window = open(sim)
+	sim:click(window.charactersButton)
+	sim:advance(0.05)
+	local panel = window.charactersPanel
+	equal(panel:GetWidth(), 610, "copy panel fits the viewport width")
+	equal(panel:GetHeight(), 440, "copy panel fits the viewport height")
+	equal(panel.sourceScroll:GetHeight(), 120, "compact viewport shows whole rows")
+	check(panel.diffScroll:GetHeight() >= 100, "compact viewport keeps the diff visible")
 end)
 
 scenario("copy controls wait for a source, stop in combat, and reset when reopened", function(sim)
