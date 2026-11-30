@@ -76,14 +76,16 @@ local ROW_MUTED = { 0.6, 0.6, 0.6 }
 -- line entirely. One table keeps these constants from pushing Create past Lua 5.1's 60-upvalue limit.
 local COPY = {
 	width = 440,
-	height = 360,
+	height = 510,
 	inset = 10,
 	statusTop = 62,
 	statusHeight = 28,
 	sourceTop = 100,
-	sourceBottom = 200,
+	sourceRows = 7,
+	sourceRowHeight = 30,
 	scrollRight = 36,
-	diffTop = 170,
+	sectionGap = 8,
+	diffMinHeight = 130,
 	diffBottom = 48,
 	buttonWidth = 180,
 	buttonHeight = 26,
@@ -608,6 +610,7 @@ function Window.Create()
 	characterPanel:Hide()
 	characterPanel:SetPoint("TOPLEFT", frame, "TOPLEFT", 70, -70)
 	characterPanel:SetSize(COPY.width, COPY.height)
+	characterPanel:SetClampedToScreen(true)
 	characterPanel:SetFrameLevel(frame:GetFrameLevel() + 20)
 	characterPanel:SetFrameStrata("DIALOG")
 	characterPanel:SetToplevel(true)
@@ -652,19 +655,20 @@ function Window.Create()
 
 	local sourceScroll = CreateFrame("Frame", nil, characterPanel, "WowScrollBoxList") --[[@as MacroAssistCharacterScroll]]
 	sourceScroll:SetPoint("TOPLEFT", 14, -COPY.sourceTop)
-	sourceScroll:SetPoint("BOTTOMRIGHT", -COPY.scrollRight, COPY.sourceBottom)
+	sourceScroll:SetPoint("TOPRIGHT", characterPanel, "TOPRIGHT", -COPY.scrollRight, -COPY.sourceTop)
+	sourceScroll:SetHeight(COPY.sourceRows * COPY.sourceRowHeight)
 	local sourceBar = CreateFrame("EventFrame", nil, characterPanel, "MinimalScrollBar")
 	sourceBar:SetPoint("TOPLEFT", sourceScroll, "TOPRIGHT", 6, 0)
 	sourceBar:SetPoint("BOTTOMLEFT", sourceScroll, "BOTTOMRIGHT", 6, 0)
 	local sourceView = CreateScrollBoxListLinearView()
-	sourceView:SetElementExtent(30)
+	sourceView:SetElementExtent(COPY.sourceRowHeight)
 	local sourceProvider = CreateDataProvider() --[[@as DataProviderMixin]]
 	characterPanel.sourceScroll = sourceScroll
 
 	-- The copy's changed lines, one wrapped row each: the macro's name, then the old line in red and the incoming line
 	-- in green. The inset scrolls, so a long body is read in full instead of being cut off at a fixed line count.
 	local diffInset = CreateFrame("Frame", nil, characterPanel, "InsetFrameTemplate")
-	diffInset:SetPoint("TOPLEFT", COPY.inset, -COPY.diffTop)
+	diffInset:SetPoint("TOPLEFT", sourceScroll, "BOTTOMLEFT", COPY.inset - 14, -COPY.sectionGap)
 	diffInset:SetPoint("BOTTOMRIGHT", -COPY.inset, COPY.diffBottom)
 	local diffScroll = CreateFrame("Frame", nil, diffInset, "WowScrollBoxList") --[[@as MacroAssistCharacterScroll]]
 	diffScroll:SetPoint("TOPLEFT", COPY.diffInset, -COPY.diffInset)
@@ -776,6 +780,13 @@ function Window.Create()
 	characterPanel.CloseButton:SetScript("OnClick", function()
 		closeCharacters()
 	end)
+	local function layoutCharacterPanel()
+		local height = math.min(COPY.height, UIParent:GetHeight() - 2 * COPY.inset)
+		local available = height - COPY.sourceTop - COPY.sectionGap - COPY.diffMinHeight - COPY.diffBottom
+		local rows = math.max(1, math.min(COPY.sourceRows, math.floor(available / COPY.sourceRowHeight)))
+		characterPanel:SetHeight(height)
+		sourceScroll:SetHeight(rows * COPY.sourceRowHeight)
+	end
 	local function refreshSources()
 		selectedSource = nil
 		selectedTarget = nil
@@ -955,6 +966,7 @@ function Window.Create()
 			frame.history:Hide()
 		end
 		currentCharacter = frame.currentCharacter
+		layoutCharacterPanel()
 		refreshSources()
 		characterPanel:Show()
 	end)

@@ -708,7 +708,7 @@ scenario("the copy diff is scrollable and shows every incoming line", function(s
 	sim:advance(0.05)
 	local panel = window.charactersPanel
 	check(panel.diffScroll, "the copy panel has no scrollable diff")
-	equal(panel:GetHeight(), 360, "the copy panel lost its bounded height")
+	equal(panel.sourceScroll:GetHeight(), 210, "seven source rows should fit at the normal UI scale")
 	local sources = copySourceRows(panel)
 	sim:click(sources[1])
 	sim:advance(0.1)
@@ -723,6 +723,19 @@ scenario("the copy diff is scrollable and shows every incoming line", function(s
 	sim:advance(0.1)
 	texts = diffText(panel)
 	check(texts[#texts] == "+ " .. long, "a 255-character incoming line is not shown in full")
+end)
+
+scenario("the copy list gives its diff room on a short screen", function(sim)
+	world.install(sim)
+	sim:login()
+	sim.G.UIParent:SetHeight(410)
+	local window = open(sim)
+	sim:click(window.charactersButton)
+	sim:advance(0.05)
+	local panel = window.charactersPanel
+	equal(panel:GetHeight(), 390, "the copy panel should fit inside the screen")
+	equal(panel.sourceScroll:GetHeight(), 90, "the compact list should still show whole rows")
+	check(panel.diffScroll:GetHeight() > 100, "the compact list left no room for previewing the macro")
 end)
 
 scenario("copy controls wait for a source, stop in combat, and reset when reopened", function(sim)
