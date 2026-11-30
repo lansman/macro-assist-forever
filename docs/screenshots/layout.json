@@ -561,10 +561,34 @@
       },
       "widgets": [
         {
+          "name": "characters-status",
+          "role": "label",
+          "x": 108,
+          "y": 148,
+          "w": 632,
+          "h": 22
+        },
+        {
+          "name": "general-heading",
+          "role": "label",
+          "x": 108,
+          "y": 172,
+          "w": 632,
+          "h": 18
+        },
+        {
+          "name": "general-macros",
+          "role": "list",
+          "x": 108,
+          "y": 190,
+          "w": 610,
+          "h": 100
+        },
+        {
           "name": "character-card-1",
           "role": "button",
           "x": 140,
-          "y": 148,
+          "y": 303,
           "w": 184,
           "h": 50
         },
@@ -572,7 +596,7 @@
           "name": "character-card-2",
           "role": "button",
           "x": 332,
-          "y": 148,
+          "y": 303,
           "w": 184,
           "h": 50
         },
@@ -580,33 +604,25 @@
           "name": "character-card-3",
           "role": "button",
           "x": 524,
-          "y": 148,
+          "y": 303,
           "w": 184,
           "h": 50
         },
         {
-          "name": "characters-status",
-          "role": "label",
-          "x": 108,
-          "y": 208,
-          "w": 632,
-          "h": 22
-        },
-        {
-          "name": "characters-sources",
+          "name": "personal-macros",
           "role": "list",
           "x": 108,
-          "y": 236,
+          "y": 361,
           "w": 610,
-          "h": 210
+          "h": 65
         },
         {
           "name": "characters-diff",
           "role": "list",
           "x": 104,
-          "y": 454,
+          "y": 439,
           "w": 640,
-          "h": 162
+          "h": 177
         },
         {
           "name": "characters-keep",

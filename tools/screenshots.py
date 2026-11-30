@@ -1622,28 +1622,49 @@ def history_layout():
     }
 
 
+GENERAL_MACROS = (
+    ("ClearFocus", "spell_arcane_blink"), ("FC Attack", "ability_hunter_aimedshot"),
+    ("FC Stop", "ability_rogue_feint"), ("HDR", "inv_misc_book_09"),
+    ("reload", "inv_misc_book_07"), ("RS_MACRO", "inv_misc_book_11"),
+    ("RXPTargeting", "ability_hunter_aimedshot"),
+)
+PERSONAL_MACROS = (
+    ("Heal", "spell_holy_heal"), ("Shield", "spell_holy_powerwordshield"),
+    ("Dispel", "spell_holy_dispelmagic"), ("Focus Target", "ability_hunter_aimedshot"),
+    ("Mount", "ability_mount_ridinghorse"), ("Assist", "ability_hunter_aimedshot"),
+)
+
+
 def characters_layout():
     x, y, w, h = X + 70, Y + 70, COPY["width"], COPY["height"]
-    cards_x = x + 14 + COPY["arrowWidth"] + COPY["cardGap"]
-    cards_y = y + COPY["cardsTop"]
-    card_w = (w - 28 - 2 * (COPY["arrowWidth"] + COPY["cardGap"]) - 2 * COPY["cardGap"]) // 3
-    source_h = COPY["sourceRows"] * COPY["sourceRowHeight"]
-    diff_top = COPY["sourceTop"] + source_h + COPY["sectionGap"]
+    stride, gap = COPY["columns"], COPY["tileGap"]
+    row_h = COPY["tileHeight"] + gap
+    general_rows = (len(GENERAL_MACROS) + stride - 1) // stride
+    personal_rows = (len(PERSONAL_MACROS) + stride - 1) // stride
+    cards_top = COPY["contentTop"] + COPY["headingHeight"] + COPY["sectionGap"] + general_rows * row_h
+    personal_top = cards_top + COPY["cardHeight"] + COPY["sectionGap"]
+    diff_top = personal_top + personal_rows * row_h + COPY["sectionGap"]
+    margin = COPY["arrowWidth"] + COPY["cardGap"]
+    card_w = (w - 28 - 2 * margin - (COPY["cardsPerPage"] - 1) * COPY["cardGap"]) // COPY["cardsPerPage"]
+    grid_w = w - 14 - COPY["scrollRight"]
     button_y = y + h - COPY["buttonBottom"] - COPY["buttonHeight"]
     return {
         "frame": {"x": x, "y": y, "w": w, "h": h},
         "widgets": [
-            {
-                "name": f"character-card-{i + 1}", "role": "button",
-                "x": cards_x + i * (card_w + COPY["cardGap"]), "y": cards_y,
-                "w": card_w, "h": COPY["cardHeight"],
-            }
-            for i in range(COPY["cardsPerPage"])
-        ] + [
             {"name": "characters-status", "role": "label", "x": x + 14, "y": y + COPY["statusTop"],
              "w": w - 28, "h": COPY["statusHeight"]},
-            {"name": "characters-sources", "role": "list", "x": x + 14, "y": y + COPY["sourceTop"],
-             "w": w - 14 - COPY["scrollRight"], "h": source_h},
+            {"name": "general-heading", "role": "label", "x": x + 14, "y": y + COPY["contentTop"],
+             "w": w - 28, "h": COPY["headingHeight"]},
+            {"name": "general-macros", "role": "list", "x": x + 14, "y": y + COPY["contentTop"] + COPY["headingHeight"],
+             "w": grid_w, "h": general_rows * row_h - gap},
+        ] + [
+            {"name": f"character-card-{i + 1}", "role": "button",
+             "x": x + 14 + margin + i * (card_w + COPY["cardGap"]), "y": y + cards_top,
+             "w": card_w, "h": COPY["cardHeight"]}
+            for i in range(COPY["cardsPerPage"])
+        ] + [
+            {"name": "personal-macros", "role": "list", "x": x + 14, "y": y + personal_top,
+             "w": grid_w, "h": personal_rows * row_h - gap},
             {"name": "characters-diff", "role": "list", "x": x + COPY["inset"], "y": y + diff_top,
              "w": w - 2 * COPY["inset"], "h": h - diff_top - COPY["diffBottom"]},
             {"name": "characters-keep", "role": "button", "x": x + 14, "y": button_y,
@@ -1654,13 +1675,30 @@ def characters_layout():
     }
 
 
+def draw_macro_grid(canvas, area, macros, selected=None):
+    stride, gap, height = COPY["columns"], COPY["tileGap"], COPY["tileHeight"]
+    width = (area["w"] - (stride - 1) * gap) // stride
+    for i, (name, icon) in enumerate(macros):
+        x = area["x"] + i % stride * (width + gap)
+        y = area["y"] + i // stride * (height + gap)
+        button(canvas, x, y, width, "", h=height, state="hover" if name == selected else "normal")
+        draw_icon(canvas, f"interface/icons/{icon}.blp", x + 7, y + (height - 22) // 2, 22)
+        canvas.text(x + 36, y + (height - 12) // 2, name, FONTS["GameFontNormalSmall"], GOLD, width=width - 44)
+
+
 def draw_characters(canvas):
     """The native copy dialog with illustrative, non-player macro data."""
     layout = characters_layout()
     x, y, w, h = (layout["frame"][key] for key in ("x", "y", "w", "h"))
-    cards = layout["widgets"][: COPY["cardsPerPage"]]
-    status, sources, diff, keep, replace = layout["widgets"][COPY["cardsPerPage"] :]
+    cards_end = 3 + COPY["cardsPerPage"]
+    status, heading, general = layout["widgets"][:3]
+    cards = layout["widgets"][3:cards_end]
+    personal, diff, keep, replace = layout["widgets"][cards_end:]
     background(canvas, x, y, w, h)
+    canvas.text(status["x"], status["y"], "Choose Keep both or Replace.",
+                FONTS["GameFontHighlightSmall"], WHITE, width=status["w"])
+    canvas.text(heading["x"], heading["y"], "General macros for all characters", FONTS["GameFontNormal"], GOLD, width=heading["w"])
+    draw_macro_grid(canvas, general, GENERAL_MACROS)
     for i, (card, (name, details, class_id)) in enumerate(zip(cards, (
         ("Mira - Forever", "Priest • Lv. 46", "priest"),
         ("Lina - Forever", "Mage • Lv. 31", "mage"),
@@ -1671,16 +1709,10 @@ def draw_characters(canvas):
         canvas.draw(canvas.ui.atlas(f"classicon-{class_id}"), cx + 9, cy + 11, 27, 27)
         canvas.text(cx + 42, cy + 10, name, FONTS["GameFontNormalSmall"], GOLD, width=card["w"] - 50)
         canvas.text(cx + 42, cy + 28, details, FONTS["GameFontHighlightSmall"], WHITE, width=card["w"] - 50)
-    arrow_y = y + COPY["cardsTop"] + (COPY["cardHeight"] - 26) // 2
+    arrow_y = cards[0]["y"] + (COPY["cardHeight"] - 26) // 2
     button(canvas, x + 14, arrow_y, COPY["arrowWidth"], "<", h=26, state="disabled")
     button(canvas, x + w - 14 - COPY["arrowWidth"], arrow_y, COPY["arrowWidth"], ">", h=26)
-    canvas.text(status["x"], status["y"], "Choose Keep both or Replace.",
-                FONTS["GameFontHighlightSmall"], WHITE, width=status["w"])
-    for row, name in enumerate(("Heal", "Shield", "Dispel", "Clear Focus", "Focus Target", "Mount", "Assist")):
-        scope = "Character macro" if row == 1 else "General macro"
-        button(canvas, sources["x"], sources["y"] + row * COPY["sourceRowHeight"], sources["w"],
-               f"{name} • {scope}", h=26)
-    wowmock.minimal_scrollbar(canvas, sources["x"] + sources["w"] + 6, sources["y"], sources["h"], visible=0.65)
+    draw_macro_grid(canvas, personal, PERSONAL_MACROS, selected="Heal")
     inset(canvas, diff["x"], diff["y"], diff["w"], diff["h"])
     lines = (
         ("Heal", MONO, (1, 0.82, 0.2)),
@@ -1689,7 +1721,6 @@ def draw_characters(canvas):
     )
     for row, (text, font, colour) in enumerate(lines):
         canvas.text(diff["x"] + 6, diff["y"] + 4 + row * 19, text, font, colour, width=diff["w"] - 34)
-    wowmock.minimal_scrollbar(canvas, diff["x"] + diff["w"] - 22, diff["y"] + 3, diff["h"] - 6, visible=0.35)
     button(canvas, keep["x"], keep["y"], keep["w"], "Keep both", h=keep["h"])
     button(canvas, replace["x"], replace["y"], replace["w"], "Replace", h=replace["h"])
     wowmock.portrait_frame_art(canvas, x, y, w, h, IDENTITY_ICON, "Copy from another character")

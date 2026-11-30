@@ -195,11 +195,13 @@ end
 
 local function copySourceRows(panel)
 	local out = {}
-	panel.sourceScroll:ForEachFrame(function(row)
-		if row:IsShown() then
-			out[#out + 1] = row
-		end
-	end)
+	for _, scroll in ipairs({ panel.generalScroll, panel.sourceScroll }) do
+		scroll:ForEachFrame(function(row)
+			if scroll:IsShown() and row:IsShown() then
+				out[#out + 1] = row
+			end
+		end)
+	end
 	return out
 end
 
@@ -573,7 +575,8 @@ scenario("Characters opens through the real footer control", function(sim)
 	check(window.charactersPanel:GetWidth() == 660, "Characters panel lost its bounded width")
 	check(window.refreshCharacterSources ~= nil, "Characters panel has no source refresh")
 	check(
-		window.charactersPanel.sourceScroll:GetDataProvider():GetSize() == 2,
+		window.charactersPanel.generalScroll:GetDataProvider():GetSize() == 1
+			and window.charactersPanel.sourceScroll:GetDataProvider():GetSize() == 1,
 		"Characters did not list each source scope"
 	)
 	local sourceRows = copySourceRows(window.charactersPanel)
@@ -708,7 +711,7 @@ scenario("the copy diff is scrollable and shows every incoming line", function(s
 	sim:advance(0.05)
 	local panel = window.charactersPanel
 	check(panel.diffScroll, "the copy panel has no scrollable diff")
-	equal(panel.sourceScroll:GetHeight(), 210, "seven source rows fit on a regular screen")
+	equal(panel.generalScroll:GetHeight(), 30, "two general macros fit in one row")
 	local sources = copySourceRows(panel)
 	sim:click(sources[1])
 	sim:advance(0.1)
@@ -725,7 +728,7 @@ scenario("the copy diff is scrollable and shows every incoming line", function(s
 	check(texts[#texts] == "+ " .. long, "a 255-character incoming line is not shown in full")
 end)
 
-scenario("character cards filter macros, clear a pending Replace and page to older snapshots", function(sim)
+scenario("the copy grids group shared and personal macros, show icons, and keep saved variants", function(sim)
 	world.install(sim)
 	sim:login()
 	local characters = sim.G.MacroAssistForeverDB.characters
@@ -737,8 +740,12 @@ scenario("character cards filter macros, clear a pending Replace and page to old
 			class = index < 4 and "HUNTER" or nil,
 			className = index < 4 and "Hunter" or nil,
 			level = index < 4 and 20 + index or nil,
-			general = { { name = "General One", body = "/say " .. index } },
-			character = {},
+			general = {
+				{ name = "General One", body = "/say " .. (index < 4 and "one" or "four"), icon = 132212 },
+				{ name = "General Two", body = "/say two", icon = 134400 },
+				{ name = "General Three", body = "/say three" },
+			},
+			character = { { name = "Personal " .. index, body = "/say " .. index, icon = 132177 } },
 		}
 	end
 	local window = open(sim)
@@ -747,37 +754,79 @@ scenario("character cards filter macros, clear a pending Replace and page to old
 	local panel = window.charactersPanel
 	local strip = panel.characterCards
 	equal(strip.cards[1].characterDetails:GetText(), "Hunter • Lv. 21", "card shows the captured class and level")
-	equal(panel.sourceScroll:GetDataProvider():GetSize(), 1, "list should show only one character's macros")
-	sim:click(copySourceRows(panel)[1])
+	equal(
+		panel.generalScroll:GetDataProvider():GetSize(),
+		4,
+		"deduplicate exact copies and keep differing saved versions"
+	)
+	equal(panel.sourceScroll:GetDataProvider():GetSize(), 1, "show only the selected character's personal macros")
+	local rows = copySourceRows(panel)
+	equal(rows[1].macroName:GetText(), "General One", "tile shows only the macro name")
+	equal(rows[1].macroIcon:GetTexture(), 132212, "tile shows the saved macro icon")
+	equal(rows[3].macroIcon:GetTexture(), 134400, "old macros without an icon get the question mark")
+	check(rows[2]:GetLeft() > rows[1]:GetLeft() and rows[4]:GetTop() < rows[1]:GetTop(), "tiles wrap into a grid")
+	check(
+		strip:GetTop() < rows[4]:GetBottom() and rows[5]:GetTop() < strip:GetBottom(),
+		"general, cards, and personal order"
+	)
+	sim:click(rows[5])
 	sim:advance(0.05)
-	equal(diffText(panel)[3], "+ /say 1", "first character's macro preview")
+	equal(diffText(panel)[2], "+ /say 1", "first character's macro preview")
 	sim:click(actionButton(panel, "Replace"))
 	sim:click(strip.cards[2])
 	sim:advance(0.05)
 	check(not actionButton(panel, "Replace"):IsEnabled(), "switching character cancels the prepared replacement")
 	equal(#diffText(panel), 0, "switching character clears the old preview")
-	sim:click(copySourceRows(panel)[1])
+	equal(
+		panel.generalScroll:GetDataProvider():GetSize(),
+		4,
+		"general macros stay available after switching characters"
+	)
+	sim:click(copySourceRows(panel)[5])
 	sim:advance(0.05)
-	equal(diffText(panel)[3], "+ /say 2", "second character's macro preview")
+	equal(diffText(panel)[2], "+ /say 2", "second character's macro preview")
 	sim:click(strip.nextPage)
 	equal(strip.cards[1].characterName:GetText(), "Alt 4 - Forever", "character cards page past the first three")
 	equal(strip.cards[1].characterDetails:GetText(), "Class and level unknown", "legacy records still have a card")
-	sim:click(strip.cards[1])
-	sim:advance(0.05)
 	equal(panel.sourceScroll:GetDataProvider():GetSize(), 1, "an older snapshot still has a macro list")
 end)
 
 scenario("the copy panel fits a smaller viewport without hiding the diff", function(sim)
 	world.install(sim)
 	sim:login()
-	sim.G.UIParent:SetSize(630, 460)
+	sim.G.UIParent:SetSize(495, 460)
+	local macros = {}
+	for index = 1, 20 do
+		macros[index] = { name = "Macro " .. index, body = "/say " .. index }
+	end
+	sim.G.MacroAssistForeverDB.characters.Other = {
+		name = "Other",
+		realm = "Forever",
+		general = macros,
+		character = macros,
+	}
 	local window = open(sim)
 	sim:click(window.charactersButton)
 	sim:advance(0.05)
 	local panel = window.charactersPanel
-	equal(panel:GetWidth(), 610, "copy panel fits the viewport width")
+	equal(panel:GetWidth(), 475, "copy panel fits the viewport width")
 	equal(panel:GetHeight(), 440, "copy panel fits the viewport height")
-	equal(panel.sourceScroll:GetHeight(), 120, "compact viewport shows whole rows")
+	equal(panel.generalScroll:GetHeight(), 65, "the general grid shows two whole rows")
+	equal(panel.sourceScroll:GetHeight(), 30, "the personal grid keeps one whole row")
+	local visible = copySourceRows(panel)
+	check(
+		visible[2]:GetLeft() > visible[1]:GetLeft() and visible[3]:GetTop() < visible[1]:GetTop(),
+		"compact viewport uses two columns"
+	)
+	panel.generalScroll:ScrollToEnd()
+	sim:advance(0.05)
+	local found
+	panel.generalScroll:ForEachFrame(function(row)
+		if row.macroName:GetText() == "Macro 20" then
+			found = true
+		end
+	end)
+	check(found, "overflowing general macros remain reachable by scrolling")
 	check(panel.diffScroll:GetHeight() >= 100, "compact viewport keeps the diff visible")
 end)
 

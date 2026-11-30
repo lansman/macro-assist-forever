@@ -71,12 +71,12 @@ assert(#db.characters[current].general == 1, "capture keeps account macros")
 assert(#db.characters[current].character == 1, "capture reads the separate character slot range")
 assert(db.characters[current].character[1].body == "/say Character", "capture preserves character macro bodies")
 assert(db.characters[current].character[1].icon == 134400, "capture kept the shown icon instead of the stored one")
-local entries = C.Macros(db, current)
-assert(
-	#entries == 2 and entries[1].scope == "general" and entries[2].scope == "character",
-	"source macros do not retain their scope"
-)
-local one = C.PlanMacro(entries[2], db.characters[current].general, true)
+local general, profiles = C.CopySources(db, current)
+assert(#general == 1 and general[1].scope == "general", "the common list keeps account macros")
+assert(#profiles == 1 and #profiles[1].macros == 1, "the selected character keeps a personal list")
+local personal = profiles[1].macros[1]
+assert(personal.scope == "character", "personal macros retain their scope")
+local one = C.PlanMacro(personal, db.characters[current].general, true)
 assert(#one.create == 1 and one.create[1].body == "/cast Trap", "a character macro cannot be copied to General")
 
 -- On a Forever realm UnitFullName's second return is the surname: two characters sharing a first name keep separate

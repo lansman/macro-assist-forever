@@ -16,6 +16,7 @@
 ## AddonCompartmentFunc: MacroAssistForever_OnAddonCompartmentClick
 
 Locales\enUS.lua
+Locales\ruRU.lua
 Core\ForeverRequire.lua
 Core\Require.lua
 Data\Commands.lua

@@ -97,16 +97,32 @@ function Characters.Sources(db, current)
 	return result
 end
 
-function Characters.Macros(db, current)
-	local result = {}
+-- Account macros can appear in several character snapshots. Keep distinct saved versions so either can be copied.
+function Characters.CopySources(db, current)
+	local general, profiles, byName = {}, {}, {}
 	for _, record in ipairs(Characters.Sources(db, current)) do
-		for _, scope in ipairs({ "general", "character" }) do
-			for _, macro in ipairs(record[scope] or {}) do
-				result[#result + 1] = { record = record, scope = scope, macro = macro }
+		local personal = {}
+		profiles[#profiles + 1] = { record = record, macros = personal }
+		for _, macro in ipairs(record.character or {}) do
+			personal[#personal + 1] = { record = record, scope = "character", macro = macro }
+		end
+		for _, macro in ipairs(record.general or {}) do
+			local versions = byName[macro.name] or {}
+			byName[macro.name] = versions
+			local duplicate = false
+			for _, saved in ipairs(versions) do
+				if saved.icon == macro.icon and saved.body == macro.body then
+					duplicate = true
+					break
+				end
+			end
+			if not duplicate then
+				versions[#versions + 1] = macro
+				general[#general + 1] = { record = record, scope = "general", macro = macro }
 			end
 		end
 	end
-	return result
+	return general, profiles
 end
 
 function Characters.PlanMacro(source, destination, keepBoth)

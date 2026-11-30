@@ -60,6 +60,10 @@ _G.C_AddOns = {
 	end,
 }
 
+local locale = "enUS"
+_G.GetLocale = function()
+	return locale
+end
 local toc = assert(io.open("MacroAssistForever.toc", "r"))
 local loaded = {}
 for line in toc:lines() do
@@ -84,8 +88,9 @@ for dependency in (metadata["Dependencies"] or ""):gmatch("[^,%s]+") do
 	assert(dependency:lower() ~= "forevercore", "ForeverCore must not be a required TOC dependency")
 end
 equal(loaded[1], "Locales/enUS.lua", "the locale loads first")
-equal(loaded[2], "Core/ForeverRequire.lua", "the shared warning follows it")
-equal(loaded[3], "Core/Require.lua", "the feature check follows that, before any addon code")
+equal(loaded[2], "Locales/ruRU.lua", "the Russian locale follows the fallback")
+equal(loaded[3], "Core/ForeverRequire.lua", "the shared warning follows the locales")
+equal(loaded[4], "Core/Require.lua", "the feature check follows that, before any addon code")
 equal(loaded[#loaded], "Core/Core.lua", "the core loads last")
 for _, shared in ipairs({ "Core/SafeCall.lua", "Core/Log.lua", "UI/Report.lua", "UI/ForeverFamily.lua" }) do
 	for _, entry in ipairs(loaded) do
@@ -93,6 +98,17 @@ for _, shared in ipairs({ "Core/SafeCall.lua", "Core/Log.lua", "UI/Report.lua", 
 	end
 end
 equal(type(ns.L), "table", "the locale table is published")
+local heading = "General macros for all characters"
+equal(ns.L[heading], heading, "the English heading stays in English")
+locale = "ruRU"
+local russian = { L = {} }
+assert(loadfile("Locales/ruRU.lua"))(addonName, russian)
+equal(
+	russian.L[heading],
+	"Общие макросы для всех персонажей",
+	"the Russian heading is localized"
+)
+locale = "enUS"
 equal(ns.ReportTitle, "Macro Assist Forever report", "the report title is set")
 equal(ns.Icon, metadata["X-Forever-Icon"], "the identity icon is the TOC's X-Forever-Icon")
 assert(ns.Icon and ns.Icon ~= "", "the TOC declares no X-Forever-Icon")

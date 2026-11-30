@@ -62,6 +62,9 @@ assert(loadfile(coreDirectory .. "/Core/APIKit.lua"))("ForeverCore", coreNs)
 local APIKit = coreNs.APIKit
 
 local client = {
+	GetLocale = function()
+		return "enUS"
+	end,
 	CreateFrame = function()
 		return { RegisterEvent = function() end, SetScript = function() end }
 	end,
