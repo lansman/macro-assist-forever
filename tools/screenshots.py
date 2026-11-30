@@ -1211,11 +1211,9 @@ def draw_picker(canvas, icon=PICKER_ICON):
     )
 
 
-def window(
-    ui, *, body, current_line, caret_column, data, completion=None, picker=False, picker_icon=None, canvas_height=None
-):
+def window(ui, *, body, current_line, caret_column, data, completion=None, picker=False, picker_icon=None):
     rail_width, _ = side_tab_extent(ui)
-    canvas = ui.canvas(WINDOW_WIDTH + 2 * X + rail_width, canvas_height or WINDOW_HEIGHT + 2 * Y)
+    canvas = ui.canvas(WINDOW_WIDTH + 2 * X + rail_width, WINDOW_HEIGHT + 2 * Y)
     background(canvas, X, Y, WINDOW_WIDTH, WINDOW_HEIGHT)
     # The search box sits beside the portrait; the list runs from below it down to the footer.
     wowmock.search_box(
@@ -1695,6 +1693,13 @@ def draw_characters(canvas):
     button(canvas, keep["x"], keep["y"], keep["w"], "Keep both", h=keep["h"])
     button(canvas, replace["x"], replace["y"], replace["w"], "Replace", h=replace["h"])
     wowmock.portrait_frame_art(canvas, x, y, w, h, IDENTITY_ICON, "Copy from another character")
+
+
+def characters_scene(ui):
+    frame = characters_layout()["frame"]
+    canvas = ui.canvas(frame["x"] + frame["w"] + X, frame["y"] + frame["h"] + Y)
+    draw_characters(canvas)
+    return wowmock.scene(ui, [(canvas, 0, 0)])
 
 
 # The Import box's sample text: a short macro already pasted and checked, so the scene shows the ready line and count.
@@ -2289,16 +2294,7 @@ def main():
     wowmock.scene(ui, [(history_canvas, 0, 0)]).save(output / "history.png")
     print(output / "history.png")
 
-    characters_canvas = window(
-        ui,
-        body=MACROS[SELECTED][2],
-        current_line=CURRENT_LINE,
-        caret_column=len(MACROS[SELECTED][2].split("\n")[CURRENT_LINE]),
-        data=window_data,
-        canvas_height=max(WINDOW_HEIGHT, 70 + COPY["height"]) + 2 * Y,
-    )
-    draw_characters(characters_canvas)
-    wowmock.scene(ui, [(characters_canvas, 0, 0)]).save(output / "characters.png")
+    characters_scene(ui).save(output / "characters.png")
     print(output / "characters.png")
 
     import_canvas = window(

@@ -556,47 +556,71 @@
       "frame": {
         "x": 94,
         "y": 94,
-        "w": 440,
-        "h": 360
+        "w": 660,
+        "h": 570
       },
       "widgets": [
+        {
+          "name": "character-card-1",
+          "role": "button",
+          "x": 140,
+          "y": 148,
+          "w": 184,
+          "h": 50
+        },
+        {
+          "name": "character-card-2",
+          "role": "button",
+          "x": 332,
+          "y": 148,
+          "w": 184,
+          "h": 50
+        },
+        {
+          "name": "character-card-3",
+          "role": "button",
+          "x": 524,
+          "y": 148,
+          "w": 184,
+          "h": 50
+        },
         {
           "name": "characters-status",
           "role": "label",
           "x": 108,
-          "y": 156,
-          "w": 412,
-          "h": 28
+          "y": 208,
+          "w": 632,
+          "h": 22
         },
         {
           "name": "characters-sources",
           "role": "list",
           "x": 108,
-          "y": 194,
-          "w": 390,
-          "h": 60
+          "y": 236,
+          "w": 610,
+          "h": 210
         },
         {
           "name": "characters-diff",
           "role": "list",
           "x": 104,
-          "y": 264,
-          "w": 420,
-          "h": 142
+          "y": 454,
+          "w": 640,
+          "h": 162
         },
         {
           "name": "characters-keep",
           "role": "button",
           "x": 108,
-          "y": 414,
+          "y": 624,
           "w": 180,
           "h": 26
         },
         {
           "name": "characters-replace",
           "role": "button",
-          "x": 340,
-          "y": 414,
+          "x": 560,
+          "y": 624,
           "w": 180,
           "h": 26
         }
