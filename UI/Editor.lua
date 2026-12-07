@@ -4,13 +4,9 @@ if ns.broken then
 	return
 end
 
--- The macro editor: a real multi-line EditBox draws the caret and takes typing, while every visible string is an
--- overlay FontString built from ns.Highlight. The EditBox's own text is transparent, so colour codes never count
--- against its 255 letters. The caret, current-line highlight, gutter numbers, squiggles and popup all use the
--- EditBox's own cursor rect for the caret and the row starts the client reports for its hidden measure FontString,
--- never an average glyph advance or a fixed column count. Reading the client's wrap is what keeps our rows on the
--- same break as the EditBox's caret and typing. Each measured row is drawn by its own FontString so a line wider than
--- the editor never depends on a second, differently shaped wrap.
+-- A multi-line EditBox owns the macro text and typing. The colour overlay uses the client's visual row breaks
+-- and only takes over the text when those rows fit. If the reported layout is incomplete or a colour row will
+-- not fit, the EditBox draws, wraps and places the cursor in its own text.
 
 local L = ns.L
 
@@ -157,6 +153,7 @@ end
 ---@field lineHeight number
 ---@field fontHeight number
 ---@field wrapWidth number
+---@field nativeText boolean?
 ---@field setting boolean
 ---@field inCombat boolean
 ---@field onEdited? fun()
@@ -300,11 +297,7 @@ local function FitEnd(line, from, to, width, measure)
 			high = middle - 1
 		end
 	end
-	local last = from + bounds[low] - 2
-	if last < from then
-		last = from
-	end
-	return last
+	return from + bounds[math.max(2, low)] - 2
 end
 
 -- The end of a row when the next word does not fit, and where the following row starts. FitEnd can stop inside the
@@ -345,13 +338,15 @@ end
 ---@param lineHeight number
 ---@param measure MacroAssistTextMeasure
 ---@param indent number?
----@return MacroAssistEditorRow[]
+---@return MacroAssistEditorRow[] rows
+---@return boolean incompleteGeometry
 function Editor.LayoutRows(text, width, lineHeight, measure, indent)
 	local parsed = ns.Parser.Parse(text)
 	local rows = {}
 	local y = 0
 	local hanging = indent or 0
 	local rowStarts = measure.rowStarts
+	local incompleteGeometry = false
 	for lineIndex, line in ipairs(parsed.lines) do
 		local length = #line.text
 		local starts = length > 0 and rowStarts and rowStarts(line.text, width)
@@ -379,6 +374,7 @@ function Editor.LayoutRows(text, width, lineHeight, measure, indent)
 				y = y + lineHeight
 			end
 		else
+			incompleteGeometry = incompleteGeometry or rowStarts ~= nil
 			local start = 1
 			local rowIndex = 0
 			while start <= length do
@@ -426,7 +422,7 @@ function Editor.LayoutRows(text, width, lineHeight, measure, indent)
 			end
 		end
 	end
-	return rows
+	return rows, incompleteGeometry
 end
 
 -- The visual row (1-based) a 0-based cursor position sits on. A position at a wrap belongs to the following row;
@@ -616,11 +612,8 @@ function Editor.Create(parent, statusParent)
 	off:SetDuration(0.5)
 	off:SetOrder(2)
 
-	-- The hidden measuring copy of the EditBox's text: same font object, spacing, width and word wrap. Width
-	-- measurements switch its wrap off for one call so a long run reports its whole width. `rowStarts` gives it one
-	-- line at the edit's width and reads back the client's own wrap, which is the only wrap that matches the
-	-- EditBox's caret and typing. Non-space wrap lets a token wider than a row break at the edge, as the EditBox
-	-- breaks it. `probe` supplies the font's line height and spacing, which set the pitch.
+	-- Measure the client's wrap with the same font and spacing as the EditBox. The independent probe has
+	-- no width constraint, so measurements for the cursor and word layout include the end of long text.
 	self.measure = self.textArea:CreateFontString(nil, "ARTWORK", "MacroAssistMono")
 	self.measure:SetPoint("TOPLEFT", self.edit, "TOPLEFT")
 	self.measure:SetJustifyH("LEFT")
@@ -629,16 +622,13 @@ function Editor.Create(parent, statusParent)
 	self.measure:SetAlpha(0)
 	self.probe = self.textArea:CreateFontString(nil, "ARTWORK", "MacroAssistMono")
 	self.probe:SetSpacing(LINE_SPACING)
+	self.probe:SetWordWrap(false)
 	self.probe:SetAlpha(0)
 	self.textMeasure = {
 		width = function(value)
-			-- A row prefix is one line by construction; measuring it with wrap off reports the whole run instead
-			-- of clamping it to the editor's width, which is what the word-run search needs near the edge.
-			self.measure:SetWordWrap(false)
-			self.measure:SetText(value)
-			local width = self.measure:GetStringWidth()
-			self.measure:SetText("")
-			self.measure:SetWordWrap(true)
+			self.probe:SetText(value)
+			local width = self.probe:GetStringWidth()
+			self.probe:SetText("")
 			return type(width) == "number" and width or 0
 		end,
 	}
@@ -1115,7 +1105,7 @@ end
 ---@param cursorRow integer?
 function Editor:ReleaseClick(upRow, x, cursorRow)
 	local click = self.click
-	if not click or not upRow or upRow ~= click.row or not x then
+	if self.nativeText or not click or not upRow or upRow ~= click.row or not x then
 		self.click = nil
 		return
 	end
@@ -1166,8 +1156,9 @@ function Editor:RefreshAll()
 	local text = self:GetText()
 	local parsed = ns.Parser.Parse(text)
 	self.parsed = parsed
-	self.rows = Editor.LayoutRows(text, self.wrapWidth, self.lineHeight, self.textMeasure)
-	self:LayoutLines(parsed)
+	local rows, incompleteGeometry = Editor.LayoutRows(text, self.wrapWidth, self.lineHeight, self.textMeasure)
+	self.rows = rows
+	self:LayoutLines(parsed, incompleteGeometry)
 	self.diagnostics = ns.Check(text, ns.Context.ctx)
 	self:LayoutDiagnostics()
 	self:UpdateHighlight()
@@ -1177,11 +1168,11 @@ function Editor:RefreshAll()
 	end
 end
 
--- One coloured FontString per measured visual row, each already wrapped by the layout. A FontString that wraps a
--- whole logical line re-breaks a long token its own way, which is how a pasted line used to run past the editor edge
--- while the gutter numbers followed the measured rows. Every row is drawn at its own row.y, so the two never drift.
+-- Colour rows have no width constraint of their own. If a row would go beyond the editor, let the native
+-- EditBox render the text rather than giving the overlay a second, potentially truncating layout.
 ---@param parsed MacroAssistParse
-function Editor:LayoutLines(parsed)
+---@param nativeText boolean?
+function Editor:LayoutLines(parsed, nativeText)
 	local lineTop = {}
 	for _, row in ipairs(self.rows) do
 		lineTop[row.line] = lineTop[row.line] or row.y
@@ -1199,10 +1190,23 @@ function Editor:LayoutLines(parsed)
 			self.lineFonts[used] = font
 		end
 		local line = parsed.lines[row.line]
-		font:SetWidth(self.wrapWidth)
-		font:SetText(ns.Highlight.Slice(line, row.from - line.from + 1, row.to - line.from))
+		local from = row.from - line.from + 1
+		-- Whitespace after the last visible glyph belongs to the macro and cursor model, not the overlay width.
+		local visible = row.text:gsub("[ \t]+$", "")
+		font:SetText(ns.Highlight.Slice(line, from, from + #visible - 1))
 		font:SetPoint("TOPLEFT", self.overlay, "TOPLEFT", TEXT_INSET_LEFT, -(TEXT_INSET_TOP + row.y))
 		font:Show()
+		if font.GetStringWidth and font:GetStringWidth() > self.wrapWidth then
+			nativeText = true
+		end
+	end
+	if self.edit then
+		nativeText = nativeText == true
+		if self.nativeText ~= nativeText then
+			self.nativeText, self.click = nativeText, nil
+			self.overlay:SetAlpha(nativeText and 0 or 1)
+			self.edit:SetTextColor(1, 1, 1, nativeText and 1 or 0)
+		end
 	end
 	for index = used + 1, #self.lineFonts do
 		self.lineFonts[index]:Hide()
@@ -1271,7 +1275,7 @@ end
 -- line's underline sits under its own words. Frames are mouse-transparent on purpose.
 function Editor:LayoutDiagnostics()
 	local used = 0
-	for _, diagnostic in ipairs(self.diagnostics or {}) do
+	for _, diagnostic in ipairs(not self.nativeText and self.diagnostics or {}) do
 		local from = math.max(1, diagnostic.from or 1)
 		local to = math.max(from, diagnostic.to or from)
 		for _, row in ipairs(self.rows) do
@@ -1358,7 +1362,7 @@ function Editor:PlaceCaret()
 	self.caret:ClearAllPoints()
 	self.caret:SetPoint("TOPLEFT", self.edit, "TOPLEFT", self.cursorX, self.cursorY)
 	self.caret:SetSize(1, self.cursorHeight or self.lineHeight)
-	if not self.edit:HasFocus() then
+	if self.nativeText or not self.edit:HasFocus() then
 		self:StopCaret()
 		return
 	end
@@ -1694,8 +1698,11 @@ function Editor:PositionPopup()
 	local width = self:CompletionWidth()
 	local height = self.popup:GetHeight()
 	self.popup:SetWidth(width)
-	local x = GUTTER_WIDTH + 10 + TEXT_INSET_LEFT + Editor.RowOffset(row, cursor, self.textMeasure)
-	local y = 10 + TEXT_INSET_TOP + row.y + self.lineHeight + 2
+	local caretX = self.nativeText and self.cursorX or Editor.RowOffset(row, cursor, self.textMeasure)
+	local caretY = self.nativeText and self.cursorY and -self.cursorY or row.y
+	local x = GUTTER_WIDTH + 10 + TEXT_INSET_LEFT + caretX
+	local top = 10 + TEXT_INSET_TOP + caretY
+	local y = top + self.lineHeight + 2
 	local maxX = math.max(4, parentWidth - width - 4)
 	if x > maxX then
 		x = maxX
@@ -1704,7 +1711,7 @@ function Editor:PositionPopup()
 		x = 4
 	end
 	if parentHeight > 0 and y + height > parentHeight - 4 then
-		y = 10 + TEXT_INSET_TOP + row.y - height - 2
+		y = top - height - 2
 	end
 	if y < 4 then
 		y = 4

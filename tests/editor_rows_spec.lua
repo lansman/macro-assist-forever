@@ -238,9 +238,10 @@ local function checkRendering(text, label, measure)
 	for index, row in ipairs(rows) do
 		local font = editor.lineFonts[index]
 		equal(font:CanWordWrap(), false, ("%s: row %d is left to wrap again"):format(label, index))
-		equal(font:GetWidth(), WIDTH, ("%s: row %d is not the editor's width"):format(label, index))
+		equal(font:GetWidth(), 0, ("%s: row %d is constrained by a second width"):format(label, index))
 		equal(font:GetPointY(), -row.y, ("%s: row %d is not at the layout's offset"):format(label, index))
-		equal(font:DrawableText(), row.text, ("%s: row %d draws the wrong text"):format(label, index))
+		local visible = row.text:gsub("[ \t]+$", "")
+		equal(font:DrawableText(), visible, ("%s: row %d draws the wrong text"):format(label, index))
 	end
 	local firstRow = {}
 	for _, row in ipairs(rows) do
