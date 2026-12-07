@@ -194,11 +194,11 @@ end
 -- ScrollingMessageFrame passes 1, #text + 1 for a whole line, so each character is asked for as bounds[index] to
 -- bounds[index + 1]. A character without a rect, such as a space a wrap consumed, stays on the row it followed.
 -- Reading the client's wrap is the only way to match it: a condition list can break after a semicolon, which no
--- width search over the text can infer.
+-- width search over the text can infer. If the client cannot supply usable geometry, let the caller use word layout.
 ---@param measure FontString
 ---@param line string
 ---@param width number
----@return integer[] starts
+---@return integer[]? starts
 function Editor.MeasureRowStarts(measure, line, width)
 	local starts = { 1 }
 	local bounds = Boundaries(line)
@@ -218,7 +218,11 @@ function Editor.MeasureRowStarts(measure, line, width)
 			previous = bottom
 		end
 	end
+	local lineCount = measure.GetNumLines and measure:GetNumLines()
 	measure:SetText("")
+	if previous == nil or (type(lineCount) == "number" and lineCount > #starts) then
+		return nil
+	end
 	return starts
 end
 
@@ -329,8 +333,8 @@ end
 -- not a guess at its break rules: a condition list can break after a semicolon, and any width search over the text
 -- would drift from the caret somewhere.
 --
--- A caller with no EditBox to match, such as the Recipes preview, passes no `rowStarts` and gets the greedy word
--- layout: a row takes as many whole words as fit at the measured width; the spaces after its last word stay on that
+-- Callers without a usable native wrap, including the Recipes preview, use greedy word layout. A row takes as many
+-- whole words as fit at the measured width; the spaces after its last word stay on that
 -- row and the next row starts with a word. When the next word does not fit the current row, it moves whole only if it
 -- fits on a fresh row by itself; a word too wide for a fresh row is broken on the current row at the longest
 -- measured prefix, and the rest continues on following rows. `indent` narrows every wrapped row after a logical
@@ -350,6 +354,7 @@ function Editor.LayoutRows(text, width, lineHeight, measure, indent)
 	local rowStarts = measure.rowStarts
 	for lineIndex, line in ipairs(parsed.lines) do
 		local length = #line.text
+		local starts = length > 0 and rowStarts and rowStarts(line.text, width)
 		if length == 0 then
 			rows[#rows + 1] = {
 				line = lineIndex,
@@ -360,8 +365,7 @@ function Editor.LayoutRows(text, width, lineHeight, measure, indent)
 				y = y,
 			}
 			y = y + lineHeight
-		elseif rowStarts then
-			local starts = rowStarts(line.text, width)
+		elseif starts then
 			for rowIndex, start in ipairs(starts) do
 				local nextStart = starts[rowIndex + 1] or (length + 1)
 				rows[#rows + 1] = {
@@ -618,6 +622,7 @@ function Editor.Create(parent, statusParent)
 	-- EditBox's caret and typing. Non-space wrap lets a token wider than a row break at the edge, as the EditBox
 	-- breaks it. `probe` supplies the font's line height and spacing, which set the pitch.
 	self.measure = self.textArea:CreateFontString(nil, "ARTWORK", "MacroAssistMono")
+	self.measure:SetPoint("TOPLEFT", self.edit, "TOPLEFT")
 	self.measure:SetJustifyH("LEFT")
 	self.measure:SetSpacing(LINE_SPACING)
 	self.measure:SetWordWrap(true)
