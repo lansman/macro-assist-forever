@@ -106,11 +106,14 @@ local function ClauseKey(clause)
 	return table.concat(groups, "|")
 end
 
--- The rank number of a `Rank N` subtitle, or nil for any other subtitle (Racial, a profession tier).
+-- Accept saved English macros alongside Russian spellbook subtitles.
+-- Match whole UTF-8 letters because Lua 5.1 character classes operate on bytes.
 ---@param body string
 ---@return string? digits
 local function RankDigits(body)
 	return body:match("^%s*[Rr][Aa][Nn][Kk]%s+(%d+)%s*$")
+		or body:match("^%s*Уровень%s+(%d+)%s*$")
+		or body:match("^%s*уровень%s+(%d+)%s*$")
 end
 
 -- `Spell(Rank N)` at the end of a name. Returns the end of the bare name, the rank and the rank's byte range.

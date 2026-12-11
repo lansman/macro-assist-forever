@@ -381,6 +381,13 @@ ns.L = {
 	["Stop casting"] = true,
 }
 
+if GetLocale and GetLocale() == "ruRU" then
+	ns.L["Spell"] = "Заклинание"
+	ns.L["Not learned"] = "Не изучено"
+	ns.L["Rank %d"] = "Уровень %d"
+	ns.L["%s has no rank %d."] = "У заклинания «%s» нет уровня %d."
+end
+
 -- `true` marks a phrase that reads as its own English key.
 for key, value in pairs(ns.L) do
 	if value == true then

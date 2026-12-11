@@ -683,8 +683,9 @@ local function Complete(text, cursor, ctx)
 		Add(items, seen, from, to, typed, spell.name, spell.name, "spell", detail)
 		if spell.ranks then
 			for _, rank in ipairs(spell.ranks) do
-				local label = spell.name .. "(Rank " .. tostring(rank) .. ")"
-				local rankDetail = spell.learned and L["Rank %d"]:format(rank) or L["Not learned"]
+				local subtitle = L["Rank %d"]:format(rank)
+				local label = spell.name .. "(" .. subtitle .. ")"
+				local rankDetail = spell.learned and subtitle or L["Not learned"]
 				Add(items, seen, from, to, typed, label, label, "spell", rankDetail)
 			end
 		end

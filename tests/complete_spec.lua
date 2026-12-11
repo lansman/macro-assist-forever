@@ -368,4 +368,22 @@ do
 	)
 end
 
+-- Use the same localized subtitle in the popup, the inserted macro and the parser.
+local previousLocale = GetLocale
+GetLocale = function()
+	return "ruRU"
+end
+load("Locales/enUS.lua")
+GetLocale = previousLocale
+load("Core/Complete.lua")
+load("Core/Insert.lua")
+local russian = { spells = { { name = "Молния", ranks = { 1, 2 } } } }
+local prefix = "/cast Молния("
+local choices = ns.Complete(prefix, #prefix + 1, russian)
+local choice = find(choices.items, "Молния(Уровень 2)")
+equal(choice.label, choice.insert, "the Russian popup inserts what it displays")
+equal(choice.detail, "Уровень 2", "the detail uses the same rank")
+equal(ns.SpellInsertName("Молния", "Уровень 2"), choice.insert, "spellbook insertion agrees")
+equal(ns.Parser.RankDigits("Rank 2"), "2", "existing English ranks still parse")
+
 print(("complete_spec: %d checks passed"):format(checks))
